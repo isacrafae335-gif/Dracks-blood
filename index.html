@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Draks Blood</title>
+
+<style>
+body{
+  margin:0;
+  overflow:hidden;
+  background:#000;
+  font-family:Arial;
+  color:white;
+}
+
+/* ===== MENUS ===== */
+.menu{
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  gap:20px;
+}
+
+#menuInicio{
+  background:#000;
+}
+
+#menuInicio h1{
+  font-size:48px;
+  color:#ff0033;
+  text-shadow:0 0 10px #ff0033,0 0 30px #ff0033;
+}
+
+.menu button{
+  background:#ff0033;
+  color:white;
+  font-size:22px;
+  padding:16px 40px;
+  border:none;
+  border-radius:12px;
+  cursor:pointer;
+  text-shadow:0 0 5px #ff0033;
+  box-shadow:0 0 10px #ff0033,0 0 25px #ff0033;
+}
+
+.menu button:active{transform:scale(0.95)}
+
+/* ===== HUD ===== */
+.hud{
+  position:absolute;
+  top:10px;
+  left:10px;
+  display:none;
+}
+.bar{
+  width:200px;
+  height:18px;
+  background:#333;
+  margin-bottom:6px;
+}
+.fill{height:100%}
+.vida{background:red}
+.furia{background:purple}
+.xp{background:orange}
+
+/* ===== CANVAS ===== */
+canvas{
+  display:none;
+  background:#1a0000;
+}
+
+/* ===== CONTROLES TOUCH (VISUAL CONSOLE) ===== */
+.controls-console{
+  position:absolute;
+  bottom:15px;
+  width:100%;
+  display:none;
+  justify-content:space-between;
+  padding:0 25px;
+}
+
+.pad-left,.pad-right{
+  width:180px;
+  height:180px;
+  position:relative;
+}
+
+.btn{
+  position:absolute;
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  border:2px solid rgba(255,255,255,0.7);
+  background:rgba(255,255,255,0.1);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  user-select:none;
+}
+
+/* DPAD */
+.dpad{
+  width:140px;
+  height:140px;
+  position:absolute;
+  bottom:0;
+  left:0;
+}
+.center{
+  position:absolute;
+  top:46px;
+  left:46px;
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.15);
+}
+.up{top:0;left:46px}
+.down{bottom:0;left:46px}
+.left{left:0;top:46px}
+.right{right:0;top:46px}
+
+/* PULO */
+.jump{right:-10px;bottom:10px}
+
+/* AÇÕES */
+.actions{
+  width:140px;
+  height:140px;
+  position:absolute;
+  bottom:0;
+  right:0;
+}
+.a1{top:0;left:46px}
+.a2{left:0;top:46px}
+.a3{right:0;top:46px}
+.a4{bottom:0;left:46px}
+.a5{top:20px;right:20px;transform:scale(0.9)}
+.a6{bottom:20px;left:20px;transform:scale(0.9)}
+</style>
+</head>
+
+<body>
+
+<!-- MENU INICIAL -->
+<div class="menu" id="menuInicio">
+  <h1>Draks Blood</h1>
+  <button onclick="startGame()">JOGAR</button>
+</div>
+
+<!-- GAME OVER -->
+<div class="menu" id="gameOver" style="display:none">
+  <h1>GAME OVER</h1>
+  <button onclick="location.reload()">REINICIAR</button>
+</div>
+
+<div class="hud" id="hud">
+Vida<div class="bar"><div id="vida" class="fill vida"></div></div>
+Fúria<div class="bar"><div id="furia" class="fill furia"></div></div>
+XP<div class="bar"><div id="xp" class="fill xp"></div></div>
+</div>
+
+<canvas id="game" width="900" height="450"></canvas>
+
+<!-- CONTROLES -->
+<div class="controls-console" id="controls">
+  <div class="pad-left">
+    <div class="dpad">
+      <div class="btn up" ontouchstart="keys.u=true" ontouchend="keys.u=false">▲</div>
+      <div class="btn left" ontouchstart="keys.l=true" ontouchend="keys.l=false">◀</div>
+      <div class="btn right" ontouchstart="keys.r=true" ontouchend="keys.r=false">▶</div>
+      <div class="btn down" ontouchstart="keys.d=true" ontouchend="keys.d=false">▼</div>
+      <div class="center"></div>
+    </div>
+    <div class="btn jump" ontouchstart="jump()">⬆</div>
+  </div>
+
+  <div class="pad-right">
+    <div class="actions">
+      <div class="btn a1" ontouchstart="atk(1)">1</div>
+      <div class="btn a2" ontouchstart="atk(2)">2</div>
+      <div class="btn a3" ontouchstart="atk(3)">3</div>
+      <div class="btn a4" ontouchstart="atk(4)">4</div>
+      <div class="btn a5" ontouchstart="atk(5)">5</div>
+      <div class="btn a6" ontouchstart="atk(6)">6</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const c=document.getElementById("game"),ctx=c.getContext("2d");
+const hud=document.getElementById("hud");
+const controls=document.getElementById("controls");
+let playing=false, ground=360;
+
+const draks={
+  x:100,y:ground,w:40,h:40,
+  vida:100,furia:0,xp:0,
+  vy:0,onGround:true,
+  atk:0,attacking:false,
+  armor:false,armorTime:0
+};
+
+let inimigos=[],pedras=[];
+const keys={};
+
+function startGame(){
+  menuInicio.style.display="none";
+  c.style.display=hud.style.display=controls.style.display="block";
+  playing=true;
+  spawnEnemies();
+  loop();
+}
+
+function spawnEnemies(){
+  inimigos=[];
+  for(let i=0;i<5;i++){
+    inimigos.push({
+      x:500+Math.random()*300,
+      y:ground,w:40,h:40,
+      vida:40,
+      tipo:i<2?"blue":"melee",
+      cd:90
+    });
+  }
+}
+
+function atk(n){
+  draks.atk=n;
+  draks.attacking=true;
+  setTimeout(()=>draks.attacking=false,200);
+}
+
+function jump(){
+  if(draks.onGround){
+    draks.vy=-12;
+    draks.onGround=false;
+  }
+}
+
+function update(){
+  if(!playing) return;
+
+  if(keys.l) draks.x-=4;
+  if(keys.r) draks.x+=4;
+
+  draks.vy+=0.6;
+  draks.y+=draks.vy;
+  if(draks.y>=ground){
+    draks.y=ground;
+    draks.vy=0;
+    draks.onGround=true;
+  }
+
+  inimigos.forEach((e,i)=>{
+    e.cd--;
+    let dx=Math.abs(draks.x-e.x);
+    let dy=Math.abs(draks.y-e.y);
+
+    if(e.cd<=0){
+      if(e.tipo==="blue"){
+        pedras.push({x:e.x,y:e.y});
+      }else if(dx<45&&dy<45){
+        draks.vida-=10;
+      }
+      e.cd=90;
+    }
+
+    if(draks.attacking && dx<60 && dy<60){
+      e.vida-=6;
+      draks.furia=Math.min(100,draks.furia+2);
+      draks.xp=Math.min(100,draks.xp+1);
+    }
+
+    if(e.vida<=0) inimigos.splice(i,1);
+  });
+
+  pedras.forEach((p,i)=>{
+    p.x-=6;
+    if(Math.abs(p.x-draks.x)<20&&Math.abs(p.y-draks.y)<20){
+      draks.vida-=10;
+      pedras.splice(i,1);
+    }
+  });
+
+  if(draks.furia>=100&&!draks.armor){
+    draks.armor=true;
+    draks.armorTime=3600;
+  }
+  if(draks.armor){
+    draks.armorTime--;
+    if(draks.armorTime<=0){
+      draks.armor=false;
+      draks.furia=0;
+    }
+  }
+
+  if(draks.vida<=0){
+    playing=false;
+    gameOver.style.display="flex";
+    c.style.display=hud.style.display=controls.style.display="none";
+  }
+
+  vida.style.width=draks.vida+"%";
+  furia.style.width=draks.furia+"%";
+  xp.style.width=draks.xp+"%";
+}
+
+function draw(){
+  ctx.fillStyle="#1a0000";
+  ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle="#400";
+  ctx.fillRect(0,ground+40,c.width,50);
+
+  ctx.fillStyle=draks.armor?"darkred":"black";
+  ctx.fillRect(draks.x,draks.y,draks.w,draks.h);
+
+  inimigos.forEach(e=>{
+    ctx.fillStyle=e.tipo==="blue"?"blue":"red";
+    ctx.fillRect(e.x,e.y,e.w,e.h);
+  });
+
+  pedras.forEach(p=>{
+    ctx.fillStyle="purple";
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,6,0,Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function loop(){
+  update();
+  draw();
+  if(playing) requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
